@@ -14,8 +14,6 @@ import com.hyperlocal.notification.enums.EventType;
 import com.hyperlocal.order.entity.Order;
 import com.hyperlocal.order.enums.OrderStatus;
 
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -25,12 +23,16 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 
-@Slf4j
 @Service
-@RequiredArgsConstructor
 public class OrderEventPublisher {
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(OrderEventPublisher.class);
+
     private final SimpMessagingTemplate messagingTemplate;
+
+    public OrderEventPublisher(SimpMessagingTemplate messagingTemplate) {
+        this.messagingTemplate = messagingTemplate;
+    }
 
     /**
      * Defers event publishing until after successful transaction commit.

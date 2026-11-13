@@ -3,6 +3,8 @@ package com.hyperlocal.order.controller;
 import com.hyperlocal.auth.entity.User;
 import com.hyperlocal.dispatch.dto.CustomerLocationBroadcast;
 import com.hyperlocal.dispatch.service.DeliveryTrackingService;
+import com.hyperlocal.dispatch.eta.EtaResponse;
+import com.hyperlocal.dispatch.eta.EtaService;
 import com.hyperlocal.dispatch.service.DispatchService;
 import com.hyperlocal.order.dto.CreateOrderRequest;
 import com.hyperlocal.order.dto.OrderResponse;
@@ -25,16 +27,22 @@ public class OrderController {
     private final OrderService orderService;
     private final DispatchService dispatchService;
     private final DeliveryTrackingService deliveryTrackingService;
+    private final EtaService etaService;
 
     @Autowired
-    public OrderController(OrderService orderService, DispatchService dispatchService, DeliveryTrackingService deliveryTrackingService) {
+    public OrderController(OrderService orderService, DispatchService dispatchService, DeliveryTrackingService deliveryTrackingService, @Autowired(required = false) EtaService etaService) {
         this.orderService = orderService;
         this.dispatchService = dispatchService;
         this.deliveryTrackingService = deliveryTrackingService;
+        this.etaService = etaService;
+    }
+
+    public OrderController(OrderService orderService, DispatchService dispatchService, DeliveryTrackingService deliveryTrackingService) {
+        this(orderService, dispatchService, deliveryTrackingService, null);
     }
 
     public OrderController(OrderService orderService, DispatchService dispatchService) {
-        this(orderService, dispatchService, null);
+        this(orderService, dispatchService, null, null);
     }
 
     @PostMapping
@@ -91,6 +99,20 @@ public class OrderController {
             return ResponseEntity.noContent().build();
         }
         return deliveryTrackingService.getLatestDeliveryLocation(orderId)
+                .map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.noContent().build());
+    }
+
+    @GetMapping("/{orderId}/eta")
+    public ResponseEntity<EtaResponse> getOrderEta(
+            @PathVariable Long orderId,
+            @AuthenticationPrincipal User currentUser) {
+
+        orderService.getOrderById(orderId, currentUser.getEmail());
+        if (etaService == null) {
+            return ResponseEntity.noContent().build();
+        }
+        return etaService.getLatestEta(orderId)
                 .map(ResponseEntity::ok)
                 .orElseGet(() -> ResponseEntity.noContent().build());
     }

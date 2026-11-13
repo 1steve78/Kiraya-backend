@@ -5,7 +5,6 @@ import com.hyperlocal.auth.security.JwtService;
 import com.hyperlocal.order.entity.Order;
 import com.hyperlocal.order.repository.OrderRepository;
 
-import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Configuration;
@@ -34,7 +33,7 @@ import java.util.regex.Pattern;
 public class WebsocketConfig implements WebSocketMessageBrokerConfigurer {
 
     private static final Logger log = LoggerFactory.getLogger(WebsocketConfig.class);
-    private static final Pattern DELIVERY_LOCATION_TOPIC = Pattern.compile("^/topic/deliver(?:y|ies)/(?:delivery-)?(\\d+)/location$");
+    private static final Pattern DELIVERY_TOPIC_PATTERN = Pattern.compile("^/topic/deliver(?:y|ies)/(?:delivery-)?(\\d+)/(?:location|eta)$");
 
     private final JwtService jwtService;
     private final UserDetailsService userDetailsService;
@@ -85,13 +84,13 @@ public class WebsocketConfig implements WebSocketMessageBrokerConfigurer {
                 } else if (StompCommand.SUBSCRIBE.equals(accessor.getCommand())) {
                     String destination = accessor.getDestination();
                     if (destination != null) {
-                        Matcher matcher = DELIVERY_LOCATION_TOPIC.matcher(destination);
+                        Matcher matcher = DELIVERY_TOPIC_PATTERN.matcher(destination);
                         if (matcher.matches()) {
                             Long orderId = Long.parseLong(matcher.group(1));
                             Authentication auth = (Authentication) accessor.getUser();
                             
                             if (auth == null || !(auth.getPrincipal() instanceof User user)) {
-                                log.warn("Unauthenticated attempt to subscribe to order location: {}", orderId);
+                                log.warn("Unauthenticated attempt to subscribe to order topic: {}", orderId);
                                 throw new IllegalArgumentException("Access Denied");
                             }
                             
@@ -102,7 +101,7 @@ public class WebsocketConfig implements WebSocketMessageBrokerConfigurer {
                             }
                             
                             Order order = orderOpt.get();
-                            if (!order.getCustomer().getId().equals(user.getId())) {
+                            if (order.getCustomer() != null && !order.getCustomer().getId().equals(user.getId())) {
                                 log.warn("User {} attempted to subscribe to order {} belonging to another customer", user.getId(), orderId);
                                 throw new IllegalArgumentException("Access Denied");
                             }

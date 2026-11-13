@@ -16,7 +16,6 @@ import com.hyperlocal.order.exception.OrderNotFoundException;
 import com.hyperlocal.order.repository.OrderRepository;
 
 import jakarta.transaction.Transactional;
-import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
@@ -24,13 +23,23 @@ import org.springframework.stereotype.Service;
 import java.util.List;
 
 @Service
-@RequiredArgsConstructor
 public class AdminService {
 
     private final UserRepository userRepository;
     private final ShopRepository shopRepository;
     private final OrderRepository orderRepository;
     private final DeliveryPartnerRepository deliveryPartnerRepository;
+
+    public AdminService(
+            UserRepository userRepository,
+            ShopRepository shopRepository,
+            OrderRepository orderRepository,
+            DeliveryPartnerRepository deliveryPartnerRepository) {
+        this.userRepository = userRepository;
+        this.shopRepository = shopRepository;
+        this.orderRepository = orderRepository;
+        this.deliveryPartnerRepository = deliveryPartnerRepository;
+    }
 
     public DashboardSummaryResponse getDashboardMetrics(){
         long users = userRepository.count();

@@ -2,13 +2,10 @@ package com.hyperlocal.admin.controller;
 
 import com.hyperlocal.admin.dto.DashboardSummaryResponse;
 import com.hyperlocal.admin.service.AdminService;
-import com.hyperlocal.auth.entity.User;
 import com.hyperlocal.auth.enums.UserStatus;
 import com.hyperlocal.catalog.entity.Shop;
 import com.hyperlocal.catalog.enums.ShopStatus;
-import com.hyperlocal.order.entity.Order;
 
-import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -21,10 +18,13 @@ import java.util.Map;
 @RestController
 @RequestMapping("/admin")
 @PreAuthorize("hasRole('ADMIN')")
-@RequiredArgsConstructor
 public class AdminController {
 
     private final AdminService adminService;
+
+    public AdminController(AdminService adminService) {
+        this.adminService = adminService;
+    }
 
     @GetMapping("/dashboard")
     public ResponseEntity<DashboardSummaryResponse> getDashboard() {

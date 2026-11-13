@@ -54,6 +54,12 @@ public class Order {
     @Column(precision = 10,scale = 2)
     private BigDecimal totalAmount;
 
+    @Column(name = "delivery_latitude")
+    private Double deliveryLatitude = 12.9785;
+
+    @Column(name = "delivery_longitude")
+    private Double deliveryLongitude = 77.6060;
+
     @CreationTimestamp
     @Column
     private LocalDateTime createdAt;
@@ -111,6 +117,22 @@ public class Order {
 
     public BigDecimal getTotalAmount() {
         return totalAmount;
+    }
+
+    public Double getDeliveryLatitude() {
+        return deliveryLatitude != null ? deliveryLatitude : 12.9785;
+    }
+
+    public void setDeliveryLatitude(Double deliveryLatitude) {
+        this.deliveryLatitude = deliveryLatitude;
+    }
+
+    public Double getDeliveryLongitude() {
+        return deliveryLongitude != null ? deliveryLongitude : 77.6060;
+    }
+
+    public void setDeliveryLongitude(Double deliveryLongitude) {
+        this.deliveryLongitude = deliveryLongitude;
     }
 
     public void setTotalAmount(BigDecimal totalAmount) {

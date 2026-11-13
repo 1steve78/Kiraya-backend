@@ -42,10 +42,17 @@ dispatch:
   max-location-age-seconds: 30
   offer-timeout-seconds: 15
   max-attempts: 5
+  eta-update-interval-seconds: 30
   tracking:
     throttle-interval-ms: 1000
     throttle-min-distance-meters: 0.0
     heartbeat-interval-ms: 30000
+
+# Mapbox Directions API Configuration
+mapbox:
+  directions:
+    api-key: ${MAPBOX_API_KEY:}
+    base-url: ${MAPBOX_DIRECTIONS_BASE_URL:https://api.mapbox.com}
 
 # Google Maps API Configuration
 google:

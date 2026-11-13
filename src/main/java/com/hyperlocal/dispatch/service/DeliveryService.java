@@ -15,6 +15,8 @@ import com.hyperlocal.order.exception.InvalidOrderStateException;
 import com.hyperlocal.order.exception.OrderNotFoundException;
 import com.hyperlocal.order.repository.OrderRepository;
 import com.hyperlocal.order.service.OrderStateMachine;
+import com.hyperlocal.dispatch.eta.EtaService;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import jakarta.transaction.Transactional;
 import org.springframework.data.domain.Page;
@@ -28,15 +30,26 @@ public class DeliveryService {
     private final OrderRepository orderRepository;
     private final OrderStateMachine orderStateMachine;
     private final OrderEventPublisher orderEventPublisher;
+    private final EtaService etaService;
+
+    @Autowired
+    public DeliveryService(DeliveryPartnerRepository deliveryPartnerRepository,
+                           OrderRepository orderRepository,
+                           OrderStateMachine orderStateMachine,
+                           OrderEventPublisher orderEventPublisher,
+                           @Autowired(required = false) EtaService etaService) {
+        this.deliveryPartnerRepository = deliveryPartnerRepository;
+        this.orderRepository = orderRepository;
+        this.orderStateMachine = orderStateMachine;
+        this.orderEventPublisher = orderEventPublisher;
+        this.etaService = etaService;
+    }
 
     public DeliveryService(DeliveryPartnerRepository deliveryPartnerRepository,
                            OrderRepository orderRepository,
                            OrderStateMachine orderStateMachine,
                            OrderEventPublisher orderEventPublisher) {
-        this.deliveryPartnerRepository = deliveryPartnerRepository;
-        this.orderRepository = orderRepository;
-        this.orderStateMachine = orderStateMachine;
-        this.orderEventPublisher = orderEventPublisher;
+        this(deliveryPartnerRepository, orderRepository, orderStateMachine, orderEventPublisher, null);
     }
 
     @Transactional
@@ -130,6 +143,10 @@ public class DeliveryService {
         if (newStatus == OrderStatus.DELIVERED) {
             partner.setAvailable(true);
             deliveryPartnerRepository.save(partner);
+            if (etaService != null) {
+                etaService.calculateAndPublishEta(order, order.getDeliveryLatitude(), order.getDeliveryLongitude());
+                etaService.invalidateEta(order.getId());
+            }
         }
 
         Order savedOrder = orderRepository.save(order);
