@@ -158,6 +158,7 @@ public class OrderEventPublisher {
         if (order.getDeliveryPartner() == null) return;
 
         Long orderId = order.getId();
+        Long shopId = (order.getShop() != null) ? order.getShop().getId() : null;
         Long partnerId = order.getDeliveryPartner().getId();
         String partnerEmail = (order.getDeliveryPartner().getUser() != null)
                 ? order.getDeliveryPartner().getUser().getEmail() : null;
@@ -177,6 +178,10 @@ public class OrderEventPublisher {
 
         publishAfterCommit(() -> {
             messagingTemplate.convertAndSend("/topic/orders/" + orderId, event);
+            if (shopId != null) {
+                messagingTemplate.convertAndSend("/topic/shops/" + shopId, event);
+                messagingTemplate.convertAndSend("/topic/shops/" + shopId + "/orders", event);
+            }
             if (partnerEmail != null) {
                 messagingTemplate.convertAndSendToUser(partnerEmail, "/queue/delivery-orders", event);
             }
@@ -244,8 +249,40 @@ public class OrderEventPublisher {
             messagingTemplate.convertAndSend("/topic/orders/" + orderId, event);
             if (shopId != null) {
                 messagingTemplate.convertAndSend("/topic/shops/" + shopId, event);
+                messagingTemplate.convertAndSend("/topic/shops/" + shopId + "/orders", event);
             }
             log.info("Published DELIVERY_STATUS_CHANGED for Order {}", orderId);
+        });
+    }
+
+    public void publishDeliveryCancelled(Order order) {
+        Long orderId = order.getId();
+        OrderStatus status = order.getStatus();
+        Long shopId = (order.getShop() != null) ? order.getShop().getId() : null;
+        String customerEmail = (order.getCustomer() != null) ? order.getCustomer().getEmail() : null;
+        String partnerEmail = (order.getDeliveryPartner() != null && order.getDeliveryPartner().getUser() != null)
+                ? order.getDeliveryPartner().getUser().getEmail() : null;
+
+        RealtimeEvent<OrderStatusEvent> event = new RealtimeEvent<>(
+                EventType.DELIVERY_CANCELLED,
+                Instant.now(),
+                new OrderStatusEvent(orderId, status)
+        );
+
+        publishAfterCommit(() -> {
+            messagingTemplate.convertAndSend("/topic/orders/" + orderId, event);
+            messagingTemplate.convertAndSend("/topic/deliveries/pool", event);
+            if (shopId != null) {
+                messagingTemplate.convertAndSend("/topic/shops/" + shopId, event);
+                messagingTemplate.convertAndSend("/topic/shops/" + shopId + "/orders", event);
+            }
+            if (customerEmail != null) {
+                messagingTemplate.convertAndSendToUser(customerEmail, "/queue/orders", event);
+            }
+            if (partnerEmail != null) {
+                messagingTemplate.convertAndSendToUser(partnerEmail, "/queue/delivery-orders", event);
+            }
+            log.info("Published DELIVERY_CANCELLED for Order {}", orderId);
         });
     }
 

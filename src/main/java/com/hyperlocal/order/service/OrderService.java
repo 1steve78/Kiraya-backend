@@ -75,6 +75,12 @@ public class OrderService {
         order.setCustomer(customer);
         order.setShop(shop);
         order.setStatus(OrderStatus.PENDING);
+        if (request.getDeliveryLatitude() != null) {
+            order.setDeliveryLatitude(request.getDeliveryLatitude());
+        }
+        if (request.getDeliveryLongitude() != null) {
+            order.setDeliveryLongitude(request.getDeliveryLongitude());
+        }
 
         BigDecimal totalAmount = BigDecimal.ZERO;
 
@@ -120,11 +126,26 @@ public class OrderService {
                 .collect(Collectors.toList());
     }
 
-    public OrderResponse getOrderById(Long orderId, String customerEmail) {
+    public OrderResponse getOrderById(Long orderId, String userEmail) {
         Order order = orderRepository.findById(orderId)
                 .orElseThrow(() -> new OrderNotFoundException("Order not found with id: " + orderId));
 
-        if (!order.getCustomer().getEmail().equals(customerEmail)) {
+        if (order.getCustomer() != null && userEmail != null && userEmail.equals(order.getCustomer().getEmail())) {
+            return mapToResponse(order);
+        }
+
+        User user = userRepository.findByEmail(userEmail).orElse(null);
+        if (user == null) {
+            throw new AccessDeniedException("You do not have permission to view this order.");
+        }
+
+        boolean isAdmin = user.getRole() == Role.ADMIN;
+        boolean isShopOwner = order.getShop() != null && order.getShop().getOwner() != null
+                && order.getShop().getOwner().getId().equals(user.getId());
+        boolean isAssignedPartner = order.getDeliveryPartner() != null && order.getDeliveryPartner().getUser() != null
+                && order.getDeliveryPartner().getUser().getId().equals(user.getId());
+
+        if (!isAdmin && !isShopOwner && !isAssignedPartner) {
             throw new AccessDeniedException("You do not have permission to view this order.");
         }
 
@@ -214,16 +235,21 @@ public class OrderService {
         orderEventPublisher.publishOrderStatusChanged(savedOrder);
         
         if (request.getOrderStatus() == OrderStatus.READY_FOR_PICKUP) {
-            try {
-                dispatchService.dispatchOrder(savedOrder.getId());
-                // Refresh order state since dispatchOrder updates it
-                savedOrder = orderRepository.findById(savedOrder.getId()).orElse(savedOrder);
-            } catch (Exception e) {
-                log.warn("Auto-dispatch failed for order {}: {}", savedOrder.getId(), e.getMessage());
-            }
+            onOrderReadyForPickup(savedOrder);
+            savedOrder = orderRepository.findById(savedOrder.getId()).orElse(savedOrder);
         }
         
         return mapToResponse(savedOrder);
+    }
+
+    public void onOrderReadyForPickup(Order order) {
+        if (dispatchService != null) {
+            try {
+                dispatchService.startDispatch(order);
+            } catch (Exception e) {
+                log.warn("Auto-dispatch failed for order {}: {}", order.getId(), e.getMessage());
+            }
+        }
     }
 
     public Page<OrderResponse> getShopOrdersPaginated(
@@ -262,6 +288,14 @@ public class OrderService {
         response.setCustomerPhone(null);
         response.setStatus(order.getStatus());
         response.setTotalAmount(order.getTotalAmount());
+        response.setDeliveryLatitude(order.getDeliveryLatitude());
+        response.setDeliveryLongitude(order.getDeliveryLongitude());
+        if (order.getDeliveryPartner() != null) {
+            response.setDeliveryPartnerId(order.getDeliveryPartner().getId());
+            if (order.getDeliveryPartner().getUser() != null) {
+                response.setDeliveryPartnerName(order.getDeliveryPartner().getUser().getName());
+            }
+        }
         response.setCreatedAt(order.getCreatedAt());
         response.setUpdatedAt(order.getUpdatedAt());
 

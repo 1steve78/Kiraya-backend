@@ -3,8 +3,11 @@ package com.hyperlocal.dispatch.service;
 import com.hyperlocal.common.exception.AccessDeniedException;
 import com.hyperlocal.dispatch.dto.AssignDeliveryRequest;
 import com.hyperlocal.dispatch.dto.AvailabilityRequest;
+import com.hyperlocal.dispatch.entity.DeliveryOffer;
 import com.hyperlocal.dispatch.entity.DeliveryPartner;
+import com.hyperlocal.dispatch.enums.DeliveryOfferStatus;
 import com.hyperlocal.dispatch.exception.DeliveryPartnerNotFoundException;
+import com.hyperlocal.dispatch.repository.DeliveryOfferRepository;
 import com.hyperlocal.dispatch.repository.DeliveryPartnerRepository;
 import com.hyperlocal.notification.service.OrderEventPublisher;
 import com.hyperlocal.order.dto.OrderItemResponse;
@@ -17,11 +20,14 @@ import com.hyperlocal.order.repository.OrderRepository;
 import com.hyperlocal.order.service.OrderStateMachine;
 import com.hyperlocal.dispatch.eta.EtaService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Lazy;
 
 import jakarta.transaction.Transactional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+
+import java.util.Optional;
 
 @Service
 public class DeliveryService {
@@ -31,25 +37,42 @@ public class DeliveryService {
     private final OrderStateMachine orderStateMachine;
     private final OrderEventPublisher orderEventPublisher;
     private final EtaService etaService;
+    private final PresenceService presenceService;
+    private final DeliveryAssignmentService deliveryAssignmentService;
+    private final DeliveryOfferRepository deliveryOfferRepository;
 
     @Autowired
     public DeliveryService(DeliveryPartnerRepository deliveryPartnerRepository,
                            OrderRepository orderRepository,
                            OrderStateMachine orderStateMachine,
                            OrderEventPublisher orderEventPublisher,
-                           @Autowired(required = false) EtaService etaService) {
+                           @Autowired(required = false) EtaService etaService,
+                           @Autowired(required = false) PresenceService presenceService,
+                           @Autowired(required = false) @Lazy DeliveryAssignmentService deliveryAssignmentService,
+                           @Autowired(required = false) DeliveryOfferRepository deliveryOfferRepository) {
         this.deliveryPartnerRepository = deliveryPartnerRepository;
         this.orderRepository = orderRepository;
         this.orderStateMachine = orderStateMachine;
         this.orderEventPublisher = orderEventPublisher;
         this.etaService = etaService;
+        this.presenceService = presenceService;
+        this.deliveryAssignmentService = deliveryAssignmentService;
+        this.deliveryOfferRepository = deliveryOfferRepository;
+    }
+
+    public DeliveryService(DeliveryPartnerRepository deliveryPartnerRepository,
+                           OrderRepository orderRepository,
+                           OrderStateMachine orderStateMachine,
+                           OrderEventPublisher orderEventPublisher,
+                           EtaService etaService) {
+        this(deliveryPartnerRepository, orderRepository, orderStateMachine, orderEventPublisher, etaService, null, null, null);
     }
 
     public DeliveryService(DeliveryPartnerRepository deliveryPartnerRepository,
                            OrderRepository orderRepository,
                            OrderStateMachine orderStateMachine,
                            OrderEventPublisher orderEventPublisher) {
-        this(deliveryPartnerRepository, orderRepository, orderStateMachine, orderEventPublisher, null);
+        this(deliveryPartnerRepository, orderRepository, orderStateMachine, orderEventPublisher, null, null, null, null);
     }
 
     @Transactional
@@ -111,20 +134,46 @@ public class DeliveryService {
         Order order = orderRepository.findById(orderId)
                 .orElseThrow(() -> new OrderNotFoundException("Order not found with id: " + orderId));
 
-        // If order is unassigned, and partner is trying to ACCEPT it
-        if (order.getDeliveryPartner() == null && newStatus == OrderStatus.ACCEPTED) {
-            if (order.getStatus() != OrderStatus.READY_FOR_PICKUP) {
-                throw new InvalidOrderStateException("Order must be READY_FOR_PICKUP to accept");
+        // If order is unassigned (or OFFERED/READY_FOR_PICKUP), and partner is trying to ACCEPT it
+        if ((order.getDeliveryPartner() == null || order.getStatus() == OrderStatus.OFFERED) && newStatus == OrderStatus.ACCEPTED) {
+            if (order.getStatus() != OrderStatus.READY_FOR_PICKUP && order.getStatus() != OrderStatus.OFFERED) {
+                throw new InvalidOrderStateException("Order must be READY_FOR_PICKUP or OFFERED to accept");
             }
-            // Assign partner
+
+            // Check if active DeliveryOffer exists for this partner
+            if (deliveryOfferRepository != null && deliveryAssignmentService != null) {
+                Optional<DeliveryOffer> pendingOffer = deliveryOfferRepository
+                        .findFirstByPartnerIdAndStatus(partner.getId(), DeliveryOfferStatus.PENDING)
+                        .filter(o -> o.getDeliveryId().equals(orderId));
+
+                if (pendingOffer.isPresent()) {
+                    deliveryAssignmentService.acceptOffer(pendingOffer.get().getId(), partner.getId());
+                    Order updatedOrder = orderRepository.findById(orderId).orElse(order);
+                    updatedOrder.setStatus(OrderStatus.ACCEPTED);
+                    Order savedOrder = orderRepository.save(updatedOrder);
+                    if (orderEventPublisher != null) {
+                        orderEventPublisher.publishOrderStatusChanged(savedOrder);
+                        orderEventPublisher.publishDeliveryStatusChanged(savedOrder);
+                    }
+                    return mapToResponse(savedOrder);
+                }
+            }
+
+            // Direct assignment
             order.setDeliveryPartner(partner);
             order.setStatus(OrderStatus.ACCEPTED);
             partner.setAvailable(false);
             deliveryPartnerRepository.save(partner);
+            if (presenceService != null) {
+                presenceService.setBusy(partner.getId());
+            }
             
             Order savedOrder = orderRepository.save(order);
-            // Notify others it was assigned so it disappears from pool
-            orderEventPublisher.publishOrderAssigned(savedOrder);
+            if (orderEventPublisher != null) {
+                orderEventPublisher.publishOrderAssigned(savedOrder);
+                orderEventPublisher.publishOrderStatusChanged(savedOrder);
+                orderEventPublisher.publishDeliveryStatusChanged(savedOrder);
+            }
             return mapToResponse(savedOrder);
         }
 
@@ -143,6 +192,9 @@ public class DeliveryService {
         if (newStatus == OrderStatus.DELIVERED) {
             partner.setAvailable(true);
             deliveryPartnerRepository.save(partner);
+            if (presenceService != null) {
+                presenceService.setAvailable(partner.getId());
+            }
             if (etaService != null) {
                 etaService.calculateAndPublishEta(order, order.getDeliveryLatitude(), order.getDeliveryLongitude());
                 etaService.invalidateEta(order.getId());
@@ -150,6 +202,10 @@ public class DeliveryService {
         }
 
         Order savedOrder = orderRepository.save(order);
+        if (orderEventPublisher != null) {
+            orderEventPublisher.publishOrderStatusChanged(savedOrder);
+            orderEventPublisher.publishDeliveryStatusChanged(savedOrder);
+        }
         return mapToResponse(savedOrder);
     }
 
@@ -158,10 +214,24 @@ public class DeliveryService {
         response.setId(order.getId());
         if (order.getShop() != null) {
             response.setShopId(order.getShop().getId());
+            response.setShopName(order.getShop().getName());
+        }
+        if (order.getCustomer() != null) {
+            response.setCustomerId(order.getCustomer().getId());
+            response.setCustomerName(order.getCustomer().getName());
         }
         response.setStatus(order.getStatus());
         response.setTotalAmount(order.getTotalAmount());
+        response.setDeliveryLatitude(order.getDeliveryLatitude());
+        response.setDeliveryLongitude(order.getDeliveryLongitude());
+        if (order.getDeliveryPartner() != null) {
+            response.setDeliveryPartnerId(order.getDeliveryPartner().getId());
+            if (order.getDeliveryPartner().getUser() != null) {
+                response.setDeliveryPartnerName(order.getDeliveryPartner().getUser().getName());
+            }
+        }
         response.setCreatedAt(order.getCreatedAt());
+        response.setUpdatedAt(order.getUpdatedAt());
 
         if (order.getItems() != null) {
             response.setItems(order.getItems().stream().map(item -> {

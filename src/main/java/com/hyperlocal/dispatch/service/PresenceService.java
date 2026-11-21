@@ -43,6 +43,10 @@ public class PresenceService {
         savePresence(partnerId,AvailabilityStatus.ONLINE , PRESENCE_TTL);
         redisTemplate.opsForSet().add(AVAILABLE_SET_KEY,partnerId.toString());
     }
+
+    public void setAvailable(Long partnerId) {
+        setOnline(partnerId);
+    }
     public void setBusy(Long partnerId) {
         savePresence(partnerId, AvailabilityStatus.BUSY, PRESENCE_TTL);
         redisTemplate.opsForSet().remove(AVAILABLE_SET_KEY, partnerId.toString());

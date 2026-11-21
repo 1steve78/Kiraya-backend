@@ -4,7 +4,11 @@ import com.hyperlocal.common.model.Location;
 import com.hyperlocal.dispatch.dto.DeliveryPartnerCandidate;
 import com.hyperlocal.dispatch.dto.DispatchCandidateScore;
 import com.hyperlocal.dispatch.dto.DispatchDecision;
+import com.hyperlocal.dispatch.entity.DeliveryAssignment;
+import com.hyperlocal.dispatch.entity.DeliveryOffer;
 import com.hyperlocal.dispatch.entity.DeliveryPartner;
+import com.hyperlocal.dispatch.enums.DeliveryAssignmentStatus;
+import com.hyperlocal.dispatch.repository.DeliveryAssignmentRepository;
 import com.hyperlocal.dispatch.repository.DeliveryPartnerRepository;
 import com.hyperlocal.dispatch.strategy.DispatchScoringStrategy;
 import com.hyperlocal.notification.service.OrderEventPublisher;
@@ -13,6 +17,8 @@ import com.hyperlocal.order.enums.OrderStatus;
 import com.hyperlocal.order.repository.OrderRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,6 +28,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 @Service
@@ -34,17 +41,78 @@ public class DispatchService {
     private final OrderEventPublisher orderEventPublisher;
     private final EligiblePartnerService eligiblePartnerService;
     private final DispatchScoringStrategy scoringStrategy;
+    private final DeliveryAssignmentService deliveryAssignmentService;
+    private final DeliveryAssignmentRepository deliveryAssignmentRepository;
+
+    @Autowired
+    public DispatchService(OrderRepository orderRepository,
+                           DeliveryPartnerRepository deliveryPartnerRepository,
+                           OrderEventPublisher orderEventPublisher,
+                           EligiblePartnerService eligiblePartnerService,
+                           DispatchScoringStrategy scoringStrategy,
+                           @Autowired(required = false) @Lazy DeliveryAssignmentService deliveryAssignmentService,
+                           @Autowired(required = false) DeliveryAssignmentRepository deliveryAssignmentRepository) {
+        this.orderRepository = orderRepository;
+        this.deliveryPartnerRepository = deliveryPartnerRepository;
+        this.orderEventPublisher = orderEventPublisher;
+        this.eligiblePartnerService = eligiblePartnerService;
+        this.scoringStrategy = scoringStrategy;
+        this.deliveryAssignmentService = deliveryAssignmentService;
+        this.deliveryAssignmentRepository = deliveryAssignmentRepository;
+    }
 
     public DispatchService(OrderRepository orderRepository,
                            DeliveryPartnerRepository deliveryPartnerRepository,
                            OrderEventPublisher orderEventPublisher,
                            EligiblePartnerService eligiblePartnerService,
                            DispatchScoringStrategy scoringStrategy) {
-        this.orderRepository = orderRepository;
-        this.deliveryPartnerRepository = deliveryPartnerRepository;
-        this.orderEventPublisher = orderEventPublisher;
-        this.eligiblePartnerService = eligiblePartnerService;
-        this.scoringStrategy = scoringStrategy;
+        this(orderRepository, deliveryPartnerRepository, orderEventPublisher, eligiblePartnerService, scoringStrategy, null, null);
+    }
+
+    @Transactional
+    public Optional<DeliveryOffer> startDispatch(Order order) {
+        if (order == null) {
+            return Optional.empty();
+        }
+
+        Order currentOrder = (order.getId() != null)
+                ? orderRepository.findById(order.getId()).orElse(order) : order;
+
+        // Avoid triggering dispatch twice for the same order
+        if (currentOrder.getStatus() != OrderStatus.READY_FOR_PICKUP && currentOrder.getStatus() != OrderStatus.OFFERED) {
+            log.info("Skipping dispatch for order {}: status is {}", currentOrder.getId(), currentOrder.getStatus());
+            return Optional.empty();
+        }
+        if (currentOrder.getDeliveryPartner() != null) {
+            log.info("Skipping dispatch for order {}: already assigned to partner {}",
+                    currentOrder.getId(), currentOrder.getDeliveryPartner().getId());
+            return Optional.empty();
+        }
+
+        if (deliveryAssignmentRepository != null) {
+            Optional<DeliveryAssignment> existingAssignment = deliveryAssignmentRepository
+                    .findFirstByDeliveryIdOrderByCreatedAtDesc(currentOrder.getId());
+            if (existingAssignment.isPresent() &&
+                    (existingAssignment.get().getStatus() == DeliveryAssignmentStatus.IN_PROGRESS ||
+                     existingAssignment.get().getStatus() == DeliveryAssignmentStatus.ASSIGNED)) {
+                log.info("Skipping duplicate dispatch for order {}: existing assignment status is {}",
+                        currentOrder.getId(), existingAssignment.get().getStatus());
+                return Optional.empty();
+            }
+        }
+
+        if (deliveryAssignmentService != null) {
+            return deliveryAssignmentService.startAssignment(currentOrder);
+        }
+
+        return Optional.empty();
+    }
+
+    @Transactional
+    public Optional<DeliveryOffer> startDispatch(Long orderId) {
+        Order order = orderRepository.findById(orderId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found with id: " + orderId));
+        return startDispatch(order);
     }
 
     @Transactional

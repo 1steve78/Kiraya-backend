@@ -47,6 +47,19 @@ public class DeliveryOfferController {
         return ResponseEntity.ok(DeliveryOfferResponse.from(offer));
     }
 
+    @GetMapping("/pending")
+    public ResponseEntity<java.util.List<DeliveryOfferResponse>> getPendingOffers(
+            @RequestHeader(value = "X-Partner-Id", required = false) Long partnerIdHeader,
+            @AuthenticationPrincipal User currentUser) {
+
+        Long partnerId = resolvePartnerId(partnerIdHeader, currentUser);
+        if (partnerId == null) {
+            return ResponseEntity.ok(java.util.List.of());
+        }
+        java.util.List<DeliveryOffer> offers = deliveryAssignmentService.getPendingOffersForPartner(partnerId);
+        return ResponseEntity.ok(offers.stream().map(DeliveryOfferResponse::from).toList());
+    }
+
     @GetMapping("/{offerId}")
     public ResponseEntity<DeliveryOfferResponse> getOffer(@PathVariable Long offerId) {
         DeliveryOffer offer = deliveryAssignmentService.getOffer(offerId)

@@ -16,6 +16,9 @@ public class CreateOrderRequest {
     @Valid
     private List<OrderItemRequest> items;
 
+    private Double deliveryLatitude;
+    private Double deliveryLongitude;
+
     public Long getShopId() {
         return shopId;
     }
@@ -30,5 +33,21 @@ public class CreateOrderRequest {
 
     public void setItems(List<OrderItemRequest> items) {
         this.items = items;
+    }
+
+    public Double getDeliveryLatitude() {
+        return deliveryLatitude;
+    }
+
+    public void setDeliveryLatitude(Double deliveryLatitude) {
+        this.deliveryLatitude = deliveryLatitude;
+    }
+
+    public Double getDeliveryLongitude() {
+        return deliveryLongitude;
+    }
+
+    public void setDeliveryLongitude(Double deliveryLongitude) {
+        this.deliveryLongitude = deliveryLongitude;
     }
 }

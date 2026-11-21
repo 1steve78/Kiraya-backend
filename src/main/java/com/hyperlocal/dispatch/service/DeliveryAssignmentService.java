@@ -97,17 +97,20 @@ public class DeliveryAssignmentService {
 
     @Transactional
     public Optional<DeliveryOffer> startAssignment(Order order) {
-        if (order.getStatus() == OrderStatus.ASSIGNED || order.getDeliveryPartner() != null) {
-            throw new InvalidAssignmentStateException("Order " + order.getId() + " is already assigned to a delivery partner");
+        Order currentOrder = (order != null && order.getId() != null)
+                ? orderRepository.findById(order.getId()).orElse(order) : order;
+
+        if (currentOrder.getStatus() == OrderStatus.ASSIGNED || currentOrder.getDeliveryPartner() != null) {
+            throw new InvalidAssignmentStateException("Order " + currentOrder.getId() + " is already assigned to a delivery partner");
         }
 
-        if (order.getStatus() != OrderStatus.READY_FOR_PICKUP && order.getStatus() != OrderStatus.OFFERED) {
-            throw new InvalidAssignmentStateException("Order " + order.getId() + " must be READY_FOR_PICKUP to start assignment (current: " + order.getStatus() + ")");
+        if (currentOrder.getStatus() != OrderStatus.READY_FOR_PICKUP && currentOrder.getStatus() != OrderStatus.OFFERED) {
+            throw new InvalidAssignmentStateException("Order " + currentOrder.getId() + " must be READY_FOR_PICKUP to start assignment (current: " + currentOrder.getStatus() + ")");
         }
 
-        Location pickup = order.getShop() != null ? order.getShop().getLocation() : null;
+        Location pickup = currentOrder.getShop() != null ? currentOrder.getShop().getLocation() : null;
         if (pickup == null) {
-            log.warn("Order {} has no valid pickup location", order.getId());
+            log.warn("Order {} has no valid pickup location", currentOrder.getId());
             return Optional.empty();
         }
 
@@ -116,7 +119,7 @@ public class DeliveryAssignmentService {
                 pickup.getLatitude(), pickup.getLongitude());
 
         if (candidates == null || candidates.isEmpty()) {
-            log.info("No candidates available for order {}", order.getId());
+            log.info("No candidates available for order {}", currentOrder.getId());
             return Optional.empty();
         }
 
@@ -124,7 +127,7 @@ public class DeliveryAssignmentService {
         List<DispatchCandidateScore> ranked = dispatchService.rankCandidates(candidates);
 
         if (ranked == null || ranked.isEmpty()) {
-            log.info("No eligible ranked candidates for order {}", order.getId());
+            log.info("No eligible ranked candidates for order {}", currentOrder.getId());
             return Optional.empty();
         }
 
@@ -134,7 +137,7 @@ public class DeliveryAssignmentService {
                 .limit(maxAttempts)
                 .toList();
 
-        DeliveryAssignment assignment = new DeliveryAssignment(order.getId(), candidateIds);
+        DeliveryAssignment assignment = new DeliveryAssignment(currentOrder.getId(), candidateIds);
         assignment.setCurrentCandidateIndex(0);
         assignment.setStatus(DeliveryAssignmentStatus.IN_PROGRESS);
         deliveryAssignmentRepository.save(assignment);
@@ -144,20 +147,20 @@ public class DeliveryAssignmentService {
         DeliveryPartner partner = deliveryPartnerRepository.findById(firstPartnerId)
                 .orElseThrow(() -> new DeliveryPartnerNotFoundException("Delivery partner not found with id: " + firstPartnerId));
 
-        order.setStatus(OrderStatus.OFFERED);
-        orderRepository.save(order);
+        currentOrder.setStatus(OrderStatus.OFFERED);
+        orderRepository.save(currentOrder);
 
         DeliveryOffer offer = new DeliveryOffer(
-                order.getId(),
+                currentOrder.getId(),
                 firstPartnerId,
                 Instant.now().plusSeconds(offerTimeoutSeconds)
         );
         DeliveryOffer savedOffer = deliveryOfferRepository.save(offer);
 
-        orderEventPublisher.publishDeliveryOfferCreated(savedOffer, order, partner);
+        orderEventPublisher.publishDeliveryOfferCreated(savedOffer, currentOrder, partner);
 
         log.info("Created and dispatched initial delivery offer {} for order {} to partner {}",
-                savedOffer.getId(), order.getId(), firstPartnerId);
+                savedOffer.getId(), currentOrder.getId(), firstPartnerId);
 
         return Optional.of(savedOffer);
     }
@@ -329,8 +332,11 @@ public class DeliveryAssignmentService {
 
         // Partner eligibility validation
         Optional<PartnerPresence> presenceOpt = presenceService.getPresence(partner.getId());
-        if (presenceOpt.isPresent() && presenceOpt.get().status() == AvailabilityStatus.BUSY) {
-            throw new InvalidAssignmentStateException("Partner " + partner.getId() + " is currently BUSY and cannot accept new deliveries");
+        if (presenceOpt.isPresent()) {
+            AvailabilityStatus status = presenceOpt.get().status();
+            if (status == AvailabilityStatus.BUSY || status == AvailabilityStatus.OFFLINE) {
+                throw new InvalidAssignmentStateException("Partner " + partner.getId() + " is currently " + status + " and cannot accept new deliveries");
+            }
         }
 
         // Atomic transition from PENDING -> ACCEPTED
@@ -465,6 +471,13 @@ public class DeliveryAssignmentService {
 
     public Optional<DeliveryOffer> getOffer(Long offerId) {
         return deliveryOfferRepository.findById(offerId);
+    }
+
+    public List<DeliveryOffer> getPendingOffersForPartner(Long partnerId) {
+        return deliveryOfferRepository.findByPartnerIdAndStatus(partnerId, DeliveryOfferStatus.PENDING)
+                .stream()
+                .filter(o -> o.getExpiresAt() == null || o.getExpiresAt().isAfter(Instant.now()))
+                .toList();
     }
 
     public List<DeliveryOffer> getOffersForDelivery(Long deliveryId) {

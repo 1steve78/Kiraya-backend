@@ -17,6 +17,10 @@ public class OrderResponse {
     private BigDecimal totalAmount;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+    private Double deliveryLatitude;
+    private Double deliveryLongitude;
+    private Long deliveryPartnerId;
+    private String deliveryPartnerName;
     private List<OrderItemResponse> items;
 
     public Long getId() {
@@ -105,5 +109,37 @@ public class OrderResponse {
 
     public void setItems(List<OrderItemResponse> items) {
         this.items = items;
+    }
+
+    public Double getDeliveryLatitude() {
+        return deliveryLatitude;
+    }
+
+    public void setDeliveryLatitude(Double deliveryLatitude) {
+        this.deliveryLatitude = deliveryLatitude;
+    }
+
+    public Double getDeliveryLongitude() {
+        return deliveryLongitude;
+    }
+
+    public void setDeliveryLongitude(Double deliveryLongitude) {
+        this.deliveryLongitude = deliveryLongitude;
+    }
+
+    public Long getDeliveryPartnerId() {
+        return deliveryPartnerId;
+    }
+
+    public void setDeliveryPartnerId(Long deliveryPartnerId) {
+        this.deliveryPartnerId = deliveryPartnerId;
+    }
+
+    public String getDeliveryPartnerName() {
+        return deliveryPartnerName;
+    }
+
+    public void setDeliveryPartnerName(String deliveryPartnerName) {
+        this.deliveryPartnerName = deliveryPartnerName;
     }
 }
