@@ -93,14 +93,19 @@ public class AuthService {
                     .orElse(null);
         }
 
-        Map<String,Object> extraClaims = new HashMap<>();
-        extraClaims.put("role",user.getRole().name());
-        extraClaims.put("name",user.getName());
-        if(shopId != null){
-            extraClaims.put("shopId",shopId);
+        Map<String, Object> extraClaims = new HashMap<>();
+        extraClaims.put("id", user.getId());
+        extraClaims.put("role", user.getRole().name());
+        extraClaims.put("name", user.getName());
+        if (shopId != null) {
+            extraClaims.put("shopId", shopId);
+        }
+        if (user.getRole() == Role.DELIVERY_PARTNER) {
+            deliveryPartnerRepository.findByUserId(user.getId())
+                    .ifPresent(partner -> extraClaims.put("partnerId", partner.getId()));
         }
 
-        String jwtToken = jwtService.generateToken(extraClaims,user);
+        String jwtToken = jwtService.generateToken(extraClaims, user);
 
         UserResponse userResponse = new UserResponse(
                 user.getId(),

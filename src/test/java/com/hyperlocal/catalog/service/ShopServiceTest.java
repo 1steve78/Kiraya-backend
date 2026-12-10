@@ -15,10 +15,12 @@ import com.hyperlocal.common.exception.AccessDeniedException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -111,15 +113,20 @@ public class ShopServiceTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
     void testCreateShop_Success() {
         ShopRequest request = new ShopRequest();
         request.setName("New Store");
         request.setAddress("Street 1");
         request.setPhone("+919999999999");
+        request.setLatitude(12.9716);
+        request.setLongitude(77.5946);
 
         Shop saved = new Shop(5L, "New Store", "Street 1", "+919999999999");
         saved.setOwner(owner);
         saved.setStatus(ShopStatus.PENDING_APPROVAL);
+        saved.setLatitude(12.9716);
+        saved.setLongitude(77.5946);
 
         when(shopRepository.save(any(Shop.class))).thenReturn(saved);
         when(jwtService.generateToken(any(), any(User.class))).thenReturn("mock-jwt-token");
@@ -129,6 +136,16 @@ public class ShopServiceTest {
         assertNotNull(response);
         assertEquals(5L, response.getShop().getId());
         assertEquals("New Store", response.getShop().getName());
+
+        ArgumentCaptor<Shop> shopCaptor = ArgumentCaptor.forClass(Shop.class);
+        verify(shopRepository).save(shopCaptor.capture());
+        assertEquals(12.9716, shopCaptor.getValue().getLatitude());
+        assertEquals(77.5946, shopCaptor.getValue().getLongitude());
+
+        ArgumentCaptor<Map<String, Object>> claimsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(jwtService).generateToken(claimsCaptor.capture(), eq(owner));
+        assertEquals(1L, claimsCaptor.getValue().get("id"));
+        assertEquals(5L, claimsCaptor.getValue().get("shopId"));
     }
 
     @Test
@@ -137,6 +154,8 @@ public class ShopServiceTest {
         request.setName("Updated Store");
         request.setAddress("Updated Address");
         request.setPhone("+919999999999");
+        request.setLatitude(12.9716);
+        request.setLongitude(77.5946);
 
         when(shopRepository.findById(1L)).thenReturn(Optional.of(approvedShop));
         when(shopRepository.save(any(Shop.class))).thenReturn(approvedShop);

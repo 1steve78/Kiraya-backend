@@ -51,6 +51,8 @@ public class ShopService {
         shop.setName(request.getName());
         shop.setAddress(request.getAddress());
         shop.setPhone(request.getPhone());
+        shop.setLatitude(request.getLatitude());
+        shop.setLongitude(request.getLongitude());
 
         shop.setOwner(currentUser);
         Shop savedShop = shopRepository.save(shop);
@@ -58,6 +60,7 @@ public class ShopService {
 
         // Re-issue a fresh token that now contains the new shopId
         Map<String, Object> extraClaims = new HashMap<>();
+        extraClaims.put("id", currentUser.getId());
         extraClaims.put("role", currentUser.getRole().name());
         extraClaims.put("name", currentUser.getName());
         extraClaims.put("shopId", savedShop.getId());
@@ -75,6 +78,12 @@ public class ShopService {
         shop.setName(request.getName());
         shop.setAddress(request.getAddress());
         shop.setPhone(request.getPhone());
+        if (request.getLatitude() != null) {
+            shop.setLatitude(request.getLatitude());
+        }
+        if (request.getLongitude() != null) {
+            shop.setLongitude(request.getLongitude());
+        }
 
         Shop updatedShop = shopRepository.save(shop);
         return mapToResponse(updatedShop);
