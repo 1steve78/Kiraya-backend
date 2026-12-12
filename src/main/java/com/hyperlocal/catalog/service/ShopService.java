@@ -99,7 +99,15 @@ public class ShopService {
     // Helper method to keep code clean
     private ShopResponse mapToResponse(Shop shop) {
         Long ownerId = shop.getOwner() != null ? shop.getOwner().getId() : null;
-        return new ShopResponse(shop.getId(), shop.getName(), shop.getAddress(), shop.getPhone(), ownerId);
+        return new ShopResponse(
+                shop.getId(),
+                shop.getName(),
+                shop.getAddress(),
+                shop.getPhone(),
+                ownerId,
+                shop.getLatitude(),
+                shop.getLongitude()
+        );
     }
 
     private void verifyShopOwnership(Shop shop, User currentUser) {

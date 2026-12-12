@@ -136,6 +136,8 @@ public class ShopServiceTest {
         assertNotNull(response);
         assertEquals(5L, response.getShop().getId());
         assertEquals("New Store", response.getShop().getName());
+        assertEquals(12.9716, response.getShop().getLatitude());
+        assertEquals(77.5946, response.getShop().getLongitude());
 
         ArgumentCaptor<Shop> shopCaptor = ArgumentCaptor.forClass(Shop.class);
         verify(shopRepository).save(shopCaptor.capture());
