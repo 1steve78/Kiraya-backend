@@ -1,5 +1,6 @@
 package com.hyperlocal.admin.service;
 
+import com.hyperlocal.admin.dto.AdminShopResponse;
 import com.hyperlocal.admin.dto.DashboardSummaryResponse;
 import com.hyperlocal.auth.entity.User;
 import com.hyperlocal.auth.enums.UserStatus;
@@ -139,6 +140,28 @@ public class AdminServiceTest {
 
         assertNotNull(result);
         assertEquals(1, result.getTotalElements());
+    }
+
+    @Test
+    void testGetPendingShopSummaries() {
+        shop.setOwner(user);
+        shop.setLatitude(12.9716);
+        shop.setLongitude(77.5946);
+        Pageable pageable = PageRequest.of(0, 10);
+        Page<Shop> page = new PageImpl<>(List.of(shop));
+        when(shopRepository.findByStatus(ShopStatus.PENDING_APPROVAL, pageable)).thenReturn(page);
+
+        Page<AdminShopResponse> result = adminService.getPendingShopSummaries(pageable);
+
+        assertNotNull(result);
+        assertEquals(1, result.getTotalElements());
+        AdminShopResponse dto = result.getContent().get(0);
+        assertEquals(10L, dto.id());
+        assertEquals("Test Shop", dto.name());
+        assertEquals(12.9716, dto.latitude());
+        assertEquals(77.5946, dto.longitude());
+        assertEquals("Test User", dto.ownerName());
+        assertEquals("user@example.com", dto.ownerEmail());
     }
 
     @Test

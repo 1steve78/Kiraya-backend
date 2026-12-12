@@ -1,9 +1,9 @@
 package com.hyperlocal.admin.controller;
 
+import com.hyperlocal.admin.dto.AdminShopResponse;
 import com.hyperlocal.admin.dto.DashboardSummaryResponse;
 import com.hyperlocal.admin.service.AdminService;
 import com.hyperlocal.auth.enums.UserStatus;
-import com.hyperlocal.catalog.entity.Shop;
 import com.hyperlocal.catalog.enums.ShopStatus;
 
 import org.springframework.data.domain.Page;
@@ -32,7 +32,7 @@ public class AdminController {
     }
 
     @GetMapping("/shops/pending")
-    public ResponseEntity<Page<Shop>> getPendingShops(
+    public ResponseEntity<Page<AdminShopResponse>> getPendingShops(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size,
             @RequestParam(defaultValue = "id") String sortBy,
@@ -40,7 +40,7 @@ public class AdminController {
     ) {
         Sort.Direction sortDirection = direction.equalsIgnoreCase("asc") ? Sort.Direction.ASC : Sort.Direction.DESC;
         Pageable pageable = PageRequest.of(page, size, Sort.by(sortDirection, sortBy));
-        return ResponseEntity.ok(adminService.getPendingShops(pageable));
+        return ResponseEntity.ok(adminService.getPendingShopSummaries(pageable));
     }
 
     @PatchMapping("/users/{userId}/status")

@@ -1,5 +1,6 @@
 package com.hyperlocal.admin.service;
 
+import com.hyperlocal.admin.dto.AdminShopResponse;
 import com.hyperlocal.admin.dto.DashboardSummaryResponse;
 import com.hyperlocal.auth.entity.User;
 import com.hyperlocal.auth.enums.UserStatus;
@@ -73,6 +74,12 @@ public class AdminService {
 
     public Page<Shop> getPendingShops(Pageable pageable) {
         return shopRepository.findByStatus(ShopStatus.PENDING_APPROVAL, pageable);
+    }
+
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public Page<AdminShopResponse> getPendingShopSummaries(Pageable pageable) {
+        return shopRepository.findByStatus(ShopStatus.PENDING_APPROVAL, pageable)
+                .map(AdminShopResponse::from);
     }
 
     @Transactional
